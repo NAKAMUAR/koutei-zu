@@ -5,7 +5,7 @@ import { VIEWPOINT_PRESETS, viewpointCategoryOptions, dayName, fmtHM, fmtMD, fmt
 import { computeRevisionStats, deliveryBaseName, findStepType, num as vpNum, resolveViewpointSteps, stepDeliveryName } from '../viewpoint/viewpointUtils.js';
 import { computeLateRisks, groupByViewpoint, simulateFormSchedule, sortAssigneesByMaster } from '../lib/schedule.js';
 import { QuoteModal } from '../components/modals.jsx';
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronUp, Folder, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronUp, Folder, Plus, RotateCcw, Search, Trash2, Users, X } from 'lucide-react';
 import { Combobox, DurationSelect, TimeSelect, tabStyle } from '../components/common.jsx';
 import { AssigneeBoard, ReviewSection, SuspendedSection } from './input/sections.jsx';
 import { ViewpointGroupList } from './input/ViewpointList.jsx';
@@ -15,6 +15,7 @@ import { AssigneeView } from './AssigneeView.jsx';
 // 進行状況（段階の一覧）は開いたときに読み込む
 const StageView = lazy(() => import('./StageView.jsx'));
 const BulkTentativeModal = lazy(() => import('./input/BulkTentativeModal.jsx'));
+const MorningAssignModal = lazy(() => import('./input/MorningAssignModal.jsx'));
 const AssigneeLanes = lazy(() => import('./input/AssigneeLanes.jsx').then(m => ({ default: m.AssigneeLanes })));
 
 function InputView({ form, setForm, handleSubmit, editingId, editMode, cancelEdit, selectedAssignee, setSelectedAssignee }) {
@@ -409,6 +410,7 @@ function InputView({ form, setForm, handleSubmit, editingId, editMode, cancelEdi
   // ===== 過去案件から引用 =====
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false); // 連絡文からまとめて仮登録
+  const [morningOpen, setMorningOpen] = useState(false); // 朝の割り振りの取り込み
   // 全案件（進行中・完了とも）を案件単位（社外案件名）でまとめる。
   // 「過去案件から引用」モーダルは完了済みのみ、同名案件の呼び出しパネルは進行中も対象。
   const allProjects = useMemo(() => {
@@ -588,6 +590,9 @@ function InputView({ form, setForm, handleSubmit, editingId, editMode, cancelEdi
       {bulkOpen && (
         <Suspense fallback={null}><BulkTentativeModal onClose={() => setBulkOpen(false)} /></Suspense>
       )}
+      {morningOpen && (
+        <Suspense fallback={null}><MorningAssignModal onClose={() => setMorningOpen(false)} /></Suspense>
+      )}
       {quoteOpen && (
         <QuoteModal projects={pastProjects} onSelect={selectQuote} onClose={() => setQuoteOpen(false)}
           colors={colors} fontJP={fontJP} fontDisplay={fontDisplay} />
@@ -739,6 +744,15 @@ function InputView({ form, setForm, handleSubmit, editingId, editMode, cancelEdi
               <X size={14} /> 編集をやめる
             </button>
           ) : (<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => setMorningOpen(true)}
+              title="LINE に書いた朝の割り振り（担当者ごとの ①②… の案件）を貼ると、担当の付け替えと今日の順番をまとめて入れます"
+              style={{
+                background: '#fff', border: `1px solid ${colors.text}`, color: colors.text, fontWeight: 600,
+                cursor: 'pointer', fontSize: 12, padding: '7px 14px', borderRadius: 4,
+                display: 'flex', alignItems: 'center', gap: 6, fontFamily: fontJP,
+              }}>
+              <Users size={14} /> 朝の割り振りを貼る
+            </button>
             <button type="button" onClick={() => setBulkOpen(true)}
               title="【案件名】ごとの連絡文を貼ると仮案件としてまとめて登録、部屋ごとの作業表を貼ると1つの案件の部屋ごとの作業として登録します"
               style={{

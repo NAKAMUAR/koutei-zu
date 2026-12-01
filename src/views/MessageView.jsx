@@ -5,6 +5,7 @@ import { addDays, dayName, fmtMD, fmtYMD, fmtYMDJP, getProjectColor, isSameDay, 
 import { buildDoneSlots, companySequence, groupByViewpoint, sortAssigneesByMaster } from '../lib/schedule.js';
 import { Check, MessageSquare, TrendingUp } from 'lucide-react';
 import { AssigneeScheduleText } from './AssigneeScheduleText.jsx';
+import { buildAssigneeMessage } from '../lib/morningAssign.js';
 
 
 // 案件が無くても会社別連絡文に常に表示する会社
@@ -94,26 +95,9 @@ function MessageView() {
 
   // 担当者ごとの「案件1行表示」用テキスト生成
   const circledNumber = (n) => (n >= 1 && n <= 20) ? String.fromCharCode(0x2460 + n - 1) : `(${n})`;
-  const assigneeMessage = useMemo(() => {
-    const byAssignee = new Map();
-    for (const task of scheduled.active) {
-      const a = (task.assignee || '').trim();
-      if (!a) continue;
-      if (!byAssignee.has(a)) byAssignee.set(a, []);
-      const list = byAssignee.get(a);
-      // 案件識別子: 社内案件名があればそちら、無ければ社外案件名
-      const id = (task.projectNameInternal && task.projectNameInternal.trim()) || task.projectName || '';
-      if (id && !list.includes(id)) list.push(id);
-    }
-    const header = '@All \n本日の案件スケジュールを送りますので、各自担当案件のすべて確認とスケジュール報告をお願いします。';
-    const sections = [];
-    for (const [assignee, projects] of byAssignee.entries()) {
-      if (projects.length === 0) continue;
-      const lines = [assignee, ...projects.map((p, i) => `${circledNumber(i + 1)}${p}`)];
-      sections.push(lines.join('\n'));
-    }
-    return [header, ...sections].join('\n\n');
-  }, [scheduled.active]);
+  // 担当者ごとに今の作業の順（朝の割り振りを取り込めばその順）で ①②…。案件の一部の視点だけ持つ人には「_IN1,IN2」を付ける。
+  // 案件タブの「朝の割り振りを貼る」でそのまま読める形（src/lib/morningAssign.js）
+  const assigneeMessage = useMemo(() => buildAssigneeMessage(scheduled.active, assigneeOrder), [scheduled.active, assigneeOrder]);
   const [msgCopied, setMsgCopied] = useState(false);
   const copyMessage = async () => {
     try {
@@ -380,7 +364,7 @@ function MessageView() {
               background: '#fbf9f4', color: colors.text, resize: 'vertical', boxSizing: 'border-box',
             }} />
           <div style={{ fontSize: 10, color: colors.textMute, marginTop: 6 }}>
-            ※ 進行中案件から自動生成。案件識別子は「社内案件名」を優先（無ければ社外案件名）。表示順は登録順。
+            ※ 進行中案件から自動生成。案件識別子は「社内案件名」を優先（無ければ社外案件名）。表示順は今の作業の順（案件タブの「朝の割り振りを貼る」で取り込んだ順）。案件の一部の視点だけ担当する人には視点（_IN1,IN2）を付けます。
           </div>
         </Section>
 

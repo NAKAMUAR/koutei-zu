@@ -709,7 +709,9 @@ export default function App() {
 
   // 欠勤・休日・不在の追加／削除（専用キーへ保存）
   const addAbsence = (absence) => {
-    saveAbsences([...(settings.absences || []), { ...absence, id: genId('abs') }]);
+    const id = genId('abs');
+    saveAbsences([...(settings.absences || []), { ...absence, id }]);
+    return id;
   };
   const removeAbsence = (id) => {
     saveAbsences((settings.absences || []).filter(a => a.id !== id));
@@ -2327,7 +2329,7 @@ export default function App() {
     finalizeReview, reopenReview, setReviewNote, setReviewActualEnd, resumeProject,
     registerDraftAndEdit, setActualEnd,
     onDragTask: setDragTaskId, onDropTask: reorderTaskPriority,
-    saveProjectOrder: saveProjectOrderPartial,
+    saveProjectOrder: saveProjectOrderPartial, saveProjectOrderFull: saveProjectOrder,
     onReorderAssignee: reorderAssigneeFromCalendar,
     onReorderProject: reorderProjectFromCalendar,
     onReassignViewpoint: reassignViewpointFromCalendar,
