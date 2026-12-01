@@ -73,9 +73,10 @@ function AssigneeLanes({ tasks: visibleTasks }) {
   }
   const xOf = (dayIdx, min) => dayIdx * DAY_W + ((min - dayStart) / (dayEnd - dayStart)) * DAY_W;
 
-  // レーン：従業員マスタの人 ＋ 作業を持っている人
+  // レーン：従業員マスタの人（退職した人を除く）＋ 作業を持っている人
+  // 退職した人は、未完了の作業が残っている間だけ出る（作業が見えなくならないように。マスタの従業員設定でまとめて付け替えられる）
   const lanes = sortAssigneesByMaster(
-    [...new Set([...(employeeMaster || []).map(e => (e.name || '').trim()), ...previewVisible.map(t => t.assignee)].filter(Boolean))],
+    [...new Set([...(employeeMaster || []).filter(e => !e.retired).map(e => (e.name || '').trim()), ...previewVisible.map(t => t.assignee)].filter(Boolean))],
     assigneeOrder,
   );
 

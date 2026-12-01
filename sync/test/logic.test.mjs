@@ -18,7 +18,7 @@ const exportsList = ['normCode_', 'codePrefix_', 'normCut_', 'normPattern_', 'vi
   'resolveDeliverySuffix_', 'normalizeStepTypes_', 'staffHeaderMap_', 'staffWhite_', 'staffDoneKeys_', 'deliveryNameOf_', 'mapStaffColumns_', 'joinCode_', 'fsEncodeFields_', 'fsDecodeDoc_', 'rowObjToArray_', 'arrayToRowObj_',
   'STATUS', 'KIND', 'STEP_KIND', 'DEFAULT_STEP_TYPES', 'H', 'STAFF_INPUT_HEADERS', 'STAFF_INPUT_COLUMNS', 'INITIAL_VIEW_MASTER',
   'HOUR_OPTIONS', 'REQUEST_OPTIONS', 'deriveExternal_', 'viewCodeOptions_', 'viewCodeLines_', 'linkChoiceLists_',
-  'isAutoSendTarget_', 'planCompanyAdditions_', 'companyKey_', 'resolveCompanyName_', 'parseDateTime_', 'companyAssigneeOf_'];
+  'isAutoSendTarget_', 'planCompanyAdditions_', 'companyKey_', 'resolveCompanyName_', 'parseDateTime_', 'companyAssigneeOf_', 'isRetired_'];
 const g = vm.runInContext(src + '\n;({' + exportsList.join(',') + '})', ctx);
 
 let passed = 0;
@@ -386,6 +386,29 @@ test('会社の担当者：ラボ契約の担当だけ自動で入る（上の�
   const ctx = { ...baseCtx(), employeeMaster: emp, customerMaster: cm, kindAssignees: { white: 'Quynh' } };
   eq(g.buildTaskRecords_(row, ctx).records.map(x => x.doc.assignee), ['Mr.Dung']);
   eq(g.buildTaskRecords_({ ...row, company: 'オフィスA' }, ctx).records.map(x => x.doc.assignee), ['Quynh']);
+});
+
+test('退職した人（従業員マスタの retired）：会社の担当・既存視点の担当・種類ごとの既定・既定の担当には入れない', () => {
+  const cm = [{ company: 'C社' }];
+  const emp = [
+    { name: 'Retired A', assignType: 'lab', companies: ['C社'], retired: true, retiredAt: '2026-12-01' },
+    { name: 'Active B', assignType: 'lab', companies: ['C社'] },
+    { name: 'Retired K', retired: true },
+  ];
+  eq(g.isRetired_(emp, 'Retired A'), true);
+  eq(g.isRetired_(emp, ' Active B '), false);
+  eq(g.isRetired_(undefined, 'Retired A'), false);
+  eq(g.companyAssigneeOf_(emp, 'C社', cm), 'Active B', '上の人が退職なら次の人');
+  eq(g.companyAssigneeOf_([emp[0]], 'C社', cm), '');
+  const row = { key: 'ZZ1::EX1::2', code: 'ZZ.1', name: 'Z', cut: 'EX1', pattern: '', extName: '', round: 2, deadline: '', white: 2, color: 0, other: 0,
+    company: 'D社', contact: '', category: '外観', kind: 'パース', stepKind: '修正', assignee: '', memo: '' };
+  const byVp = new Map([['Z::EX1', [{ id: 'old', projectName: 'Z', viewpointName: 'EX1', assignee: 'Retired A', createdAt: 1, status: 'done' }]]]);
+  const base = { ...baseCtx(), employeeMaster: emp, customerMaster: cm };
+  // 既存視点の担当が退職 → 種類ごとの既定も退職 → 既定も退職 → 未割当
+  eq(g.buildTaskRecords_(row, { ...base, byVp, kindAssignees: { white: 'Retired K' }, defaultAssignee: 'Retired K' }).records.map(x => x.doc.assignee), ['未割当']);
+  eq(g.buildTaskRecords_(row, { ...base, byVp, kindAssignees: { white: 'Active B' } }).records.map(x => x.doc.assignee), ['Active B']);
+  // シートに書いた名前はそのまま
+  eq(g.buildTaskRecords_({ ...row, assignee: 'Retired A' }, { ...base, byVp }).records.map(x => x.doc.assignee), ['Retired A']);
 });
 
 test('レコード生成：作業の分け方があれば分けたステップにする（納品は1回・種類ごとの既定担当者）', () => {

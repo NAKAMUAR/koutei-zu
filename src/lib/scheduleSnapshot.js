@@ -54,7 +54,7 @@ const ymdOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDat
  * 戻り値：{ from:'YYYY-MM-DD', days, rows:[{ a 担当, p 案件, v 視点, s 工程, st 状態, dl 納期, b 開始ms, e 終了ms, sl:[[日の番号, 開始分, 終了分], …] }] }
  * 連携で作ったタスクに限らず、担当者が決まっていて期間内に作業枠がある作業をすべて入れる。
  */
-export function buildAssigneePlan(scheduled, now = new Date(), days = 14) {
+export function buildAssigneePlan(scheduled, now = new Date(), days = 14, retired = []) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayIndex = new Map();
   for (let i = 0; i < days; i++) {
@@ -86,7 +86,9 @@ export function buildAssigneePlan(scheduled, now = new Date(), days = 14) {
     });
   });
   rows.sort((x, y) => (x.a < y.a ? -1 : x.a > y.a ? 1 : (x.b || 0) - (y.b || 0)));
-  return { from: ymdOf(start), days, rows };
+  // 退職した人（2026-12-01）：連携スクリプトがその人の『予定_』タブを作らない・書き直さない。いなければ載せない
+  const ret = [...new Set((retired || []).map(n => String(n || '').trim()).filter(Boolean))].sort();
+  return ret.length ? { from: ymdOf(start), days, rows, retired: ret } : { from: ymdOf(start), days, rows };
 }
 
 /**

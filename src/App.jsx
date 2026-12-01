@@ -6,6 +6,7 @@ import { AppCtx } from './appContext.js';
 import { COMPANY_PRESETS, DEFAULT_SETTINGS, VIEWPOINT_PRESETS, withAssigneeHours, assignProjectColors, dateToDtLocal, expandHolidayDates, fmtHM, fmtYMD, genId, getHoursPerDay, kanaNormalize, makeEmptyStep, makeViewpointFromPreset, normalizeCustomerMaster, parseHM, startOfDay, syncHolidays, syncWorkdays } from './lib/utils.js';
 import { DEFAULT_STEP_TYPES, deliveryBaseName, findStepType, normalizeHistory, normalizeStepTypes, num as vpNum, resolveViewpointSteps, roundTypeOf, stepDeliveryName } from './viewpoint/viewpointUtils.js';
 import { billingStore, checkFirestoreQuota, memberList, salesStore, signIn, signOutUser, storage, subscribeAuth, tasksStore } from './firebase.js';
+import { retiredNameSet } from './lib/retired.js';
 import { computeDeadlineReorder, computeProjectOrder, deadlineInsertPriority, deadlineKey, isOnLeaveAt, latestActualEnd, migrateTask, normalizePriorities, projectEndTs, scheduleTasks, simulateFormSchedule, workingHoursBetweenTs } from './lib/schedule.js';
 import { collectDeliveryNames, collectSalesSyncRows, reconcileLedger } from './viewpoint/salesSync.js';
 import { blankDoc, blankItem, issuerFromDocs } from './billing/billingUtils.js';
@@ -2167,7 +2168,7 @@ export default function App() {
     return scheduleTasks(tasks, schedSettings, projectOrder, now);
   }, [tasks, settings, schedSettings, projectOrder, now]);
   // 予定を連携シート（『連携』の開始予定・終了予定）へ出すためのまとめ（変わったときだけ・10分に1回まで）
-  useScheduleSnapshot(scheduled, tasksLoaded);
+  useScheduleSnapshot(scheduled, tasksLoaded, employeeMaster);
 
   // 終了予定を過ぎた視点（機能B）。1分ごとの now と endPromptState で再評価
   const overdueViewpoints = useMemo(() => {
@@ -2235,13 +2236,14 @@ export default function App() {
   // （未完了のタスクが残っている間は、作業が見えなくならないよう表示を続ける）。
   // 従業員マスタが空のチームは従来どおり全員表示。
   const isShownAssignee = useMemo(() => {
-    const master = new Set(employeeMaster.map(e => (e.name || '').trim()).filter(Boolean));
-    if (master.size === 0) return () => true;
+    const master = new Set(employeeMaster.filter(e => !e.retired).map(e => (e.name || '').trim()).filter(Boolean));
+    if (employeeMaster.length === 0) return () => true;
     const withOpenTasks = new Set(tasks.filter(t => t.status !== 'done').map(t => (t.assignee || '').trim()));
     return (name) => master.has((name || '').trim()) || withOpenTasks.has((name || '').trim());
   }, [tasks, employeeMaster]);
   const assigneeList = useMemo(
-    () => [...new Set([...employeeMaster.map(e => e.name), ...tasks.map(t => t.assignee)])].filter(Boolean).filter(isShownAssignee),
+    // 退職した人（従業員マスタの retired）は、未完了の作業が残っていても担当の候補に出さない（src/lib/retired.js）
+    () => [...new Set([...employeeMaster.map(e => e.name), ...tasks.map(t => t.assignee)])].filter(Boolean).filter(isShownAssignee).filter(n => !retiredNameSet(employeeMaster).has((n || '').trim())),
     [tasks, employeeMaster, isShownAssignee]
   );
   // 候補に出す会社名：お客様マスタ ＋ 登録済みの会社 ＋ 既定リスト（重複は除く）

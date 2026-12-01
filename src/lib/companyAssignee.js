@@ -43,7 +43,7 @@ function assigneesForCompany(employeeMaster, company, customerMaster) {
   const k = companyKey(company);
   for (const e of (employeeMaster || [])) {
     const name = ((e && e.name) || '').trim();
-    if (!name) continue;
+    if (!name || e.retired) continue; // 退職した人は会社の担当・候補に出さない
     const type = assignTypeOf(e, customerMaster);
     if (type === 'support') { out.support.push(name); continue; }
     if (k && (e.companies || []).some(c => companyKey(c) === k)) out[type === 'lab' ? 'fixed' : 'offshore'].push(name);

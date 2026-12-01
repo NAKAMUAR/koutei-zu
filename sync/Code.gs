@@ -1022,14 +1022,16 @@ function buildTaskRecords_(row, ctx) {
   const vpTasks = (ctx.byVp && ctx.byVp.get(key)) || [];
   // 担当者：シート → 既存視点の担当者（最新） → 会社の担当者（工程図の従業員マスタで「ラボ契約」の担当会社）
   //   → 作業の種類ごとの既定（『設定』） → 既定
+  // 退職した人（工程図の従業員マスタの retired。2026-12-01）は、既定として入れない（シートに書いた名前はそのまま）
+  const usable = (n) => (n && !isRetired_(ctx.employeeMaster, n) ? n : '');
   let baseAssignee = trimStr_(row.assignee);
   if (!baseAssignee && vpTasks.length) {
     const latest = vpTasks.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
-    baseAssignee = trimStr_(latest.assignee);
+    baseAssignee = usable(trimStr_(latest.assignee));
   }
   if (!baseAssignee) baseAssignee = companyAssigneeOf_(ctx.employeeMaster, row.company, ctx.customerMaster);
   const kindAssignees = ctx.kindAssignees || {};
-  const assigneeFor = (kindKey) => baseAssignee || trimStr_(kindAssignees[kindKey]) || ctx.defaultAssignee || '未割当';
+  const assigneeFor = (kindKey) => baseAssignee || usable(trimStr_(kindAssignees[kindKey])) || usable(trimStr_(ctx.defaultAssignee)) || '未割当';
   const notes = [];
 
   let order = vpTasks.reduce((m, t) => Math.max(m, typeof t.stepOrder === 'number' ? t.stepOrder : -1), -1) + 1;
@@ -1497,8 +1499,10 @@ function writeAssigneeTabs_(ss, snap) {
   const props = PropertiesService.getScriptProperties();
   const sig = String(snap.updatedAt || '') + '|' + plan.from;
   const existing = ss.getSheets().filter(sh => sh.getName().indexOf(PLAN_TAB_PREFIX) === 0);
+  // 退職した人（plan.retired。アプリが従業員マスタの印から入れる）のタブは作らない・書き直さない（2026-12-01）
+  const retired = new Set((plan.retired || []).map(n => trimStr_(n)));
   const byWho = {};
-  plan.rows.forEach(r => { (byWho[r.a] = byWho[r.a] || []).push(r); });
+  plan.rows.forEach(r => { if (!retired.has(trimStr_(r.a))) (byWho[r.a] = byWho[r.a] || []).push(r); });
   const names = Object.keys(byWho).sort();
   const allThere = names.every(w => ss.getSheetByName(planTabName_(w)));
   if (props.getProperty('PLAN_TABS_SIG') === sig && allThere) return { tabs: 0, rows: 0, skipped: true };
@@ -1581,6 +1585,7 @@ function writeAssigneeTabs_(ss, snap) {
   // 予定がなくなった担当者のタブは消さずに「予定なし」にする
   existing.forEach(sh => {
     if (names.some(w => planTabName_(w) === sh.getName())) return;
+    if ([...retired].some(w => planTabName_(w) === sh.getName())) return; // 退職した人のタブは触らない
     writeTab(sh.getName().slice(PLAN_TAB_PREFIX.length), []);
     tabs++;
   });
@@ -5224,8 +5229,13 @@ function companyAssigneeOf_(employeeMaster, company, customerMaster) {
     if (!cs.length) return 'support';
     return cs.every(c => offshore.has(key(c))) ? 'offshore' : 'lab';
   };
-  const hit = (employeeMaster || []).find(e => e && trimStr_(e.name) && typeOf(e) === 'lab' && (e.companies || []).some(c => key(c) === k));
+  const hit = (employeeMaster || []).find(e => e && trimStr_(e.name) && !e.retired && typeOf(e) === 'lab' && (e.companies || []).some(c => key(c) === k));
   return hit ? trimStr_(hit.name) : '';
+}
+/** 工程図の従業員マスタで退職の印（retired）が付いた人か（2026-12-01。アプリの src/lib/retired.js と同じ） */
+function isRetired_(employeeMaster, name) {
+  const n = trimStr_(name);
+  return !!n && (employeeMaster || []).some(e => e && e.retired && trimStr_(e.name) === n);
 }
 function resolveCompanyName_(name, master) {
   const n = trimStr_(name);

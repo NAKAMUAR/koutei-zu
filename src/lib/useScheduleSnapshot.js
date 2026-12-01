@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { storage } from '../firebase.js';
 import { buildScheduleSnapshot, buildAssigneePlan, sameSnapshotContent } from './scheduleSnapshot.js';
+import { retiredNameSet } from './retired.js';
 
 const KEY = 'scheduleSnapshot';
 const MIN_INTERVAL_MS = 10 * 60000; // 書くのは変わったときだけ・多くても10分に1回
@@ -19,14 +20,15 @@ export function markLocalTaskEdit() { lastLocalEdit = Date.now(); }
  *  - 書く前にサーバーの中身を読み、同じなら書かない（読み取りは 4KiB で1なので、書くより安い）
  *  - 作業を直した画面は5秒後、ほかの画面は1〜3分後（画面ごとにばらす）に確かめる＝たいてい直した画面だけが書く
  */
-export function useScheduleSnapshot(scheduled, tasksLoaded) {
+export function useScheduleSnapshot(scheduled, tasksLoaded, employeeMaster) {
   const last = useRef({ json: null, pending: null, at: 0, timer: null });
   // 画面を閉じるときだけ待ちを止める（予定は1分ごとに計算し直すので、そのたびに止めると書けなくなる）
   useEffect(() => () => { const st = last.current; if (st.timer) clearTimeout(st.timer); st.timer = null; }, []);
   useEffect(() => {
     if (!tasksLoaded || !scheduled) return;
     // items：『連携』の開始・終了予定など、plan：担当者ごとの予定表（今日から2週間の作業枠）
-    const json = JSON.stringify({ items: buildScheduleSnapshot(scheduled).items, plan: buildAssigneePlan(scheduled) });
+    // plan.retired：退職した人（連携スクリプトが『予定_担当者名』タブを作らない・書き直さない）
+    const json = JSON.stringify({ items: buildScheduleSnapshot(scheduled).items, plan: buildAssigneePlan(scheduled, new Date(), 14, [...retiredNameSet(employeeMaster)]) });
     const st = last.current;
     if (json === st.json || (st.timer && json === st.pending)) return;
     const write = async () => {
@@ -46,5 +48,5 @@ export function useScheduleSnapshot(scheduled, tasksLoaded) {
     const wait = Math.max(0, st.at + MIN_INTERVAL_MS - Date.now());
     st.pending = json;
     st.timer = setTimeout(write, Math.max(wait, settle));
-  }, [scheduled, tasksLoaded]);
+  }, [scheduled, tasksLoaded, employeeMaster]);
 }

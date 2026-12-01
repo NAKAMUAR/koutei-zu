@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, GripVertical, Plus, Search, Trash2, X } from 'l
 import { VN_LUNAR_HOLIDAYS, dayName, expandHolidayDates, fmtMD, fmtYMD, getProjectColor, isValidWorkHours, minToTime, timeToMin, vietnamHolidayCandidates } from '../lib/utils.js';
 import { TimeSelect } from '../components/common.jsx';
 import { WorkdayManager } from './WorkdayManager.jsx';
+import { RetireReassign } from '../components/RetireReassign.jsx';
 import { ASSIGN_TYPES, assignTypeOf, isOffshoreCompany, planCompanyReassign } from '../lib/companyAssignee.js';
 
 function MasterView() {
@@ -167,6 +168,27 @@ function MasterView() {
         undo: () => { setEmployees(before); saveEmployeeMaster(before); },
       });
     }
+  };
+  // 退職の印（retired・retiredAt）。担当の候補・担当レーン・会社の既定の担当・シート連携の既定の担当に出なくなる。
+  // 未完了の作業が残っていれば、その人の行の下に付け替えの欄が出る（RetireReassign）
+  const setEmployeeRetired = (id, on) => {
+    const emp = employees.find(e => e.id === id);
+    if (!emp) return;
+    const name = (emp.name || '').trim() || 'この担当者';
+    editingEmployees.current = false;
+    const before = employees;
+    const next = employees.map(e => {
+      if (e.id !== id) return e;
+      const rest = { ...e };
+      delete rest.retired; delete rest.retiredAt;
+      return on ? { ...rest, retired: true, retiredAt: fmtYMD(new Date()) } : rest;
+    });
+    setEmployees(next);
+    saveEmployeeMaster(next);
+    const openCount = (tasks || []).filter(t => t.status !== 'done' && (t.assignee || '').trim() === (emp.name || '').trim()).length;
+    notify(on
+      ? `${name} さんを退職にしました（担当の候補・担当レーン・会社の担当に出ません）${openCount ? `。未完了の作業が ${openCount} 件あります。行の下で付け替え先を選んでください` : ''}`
+      : `${name} さんの退職の印を外しました`, { undo: () => { setEmployees(before); saveEmployeeMaster(before); } });
   };
   // 並び順の変更（この順がカレンダー・担当者別・サマリーの表示順になる）
   const moveEmployee = (id, dir) => {
@@ -546,6 +568,11 @@ function MasterView() {
                 </span>
                 {openHours === e.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </button>
+              <button type="button" onClick={() => setEmployeeRetired(e.id, !e.retired)}
+                title={e.retired ? `退職の印を外す（${e.retiredAt || ''} に退職）` : '退職の印を付ける（担当の候補・担当レーン・会社の担当に出なくなる。完了した作業の名前は残る）'}
+                style={{ ...delBtnStyle, padding: '7px 8px', fontFamily: fontJP, fontSize: 11, fontWeight: e.retired ? 700 : 400, color: e.retired ? '#fff' : colors.textMute, background: e.retired ? colors.textMute : 'transparent' }}>
+                {e.retired ? '退職済み' : '退職'}
+              </button>
               <button type="button" onClick={() => removeEmployee(e.id)} style={delBtnStyle} title="この行を削除">
                 <Trash2 size={14} />
               </button>
@@ -556,6 +583,7 @@ function MasterView() {
                 onToggle={(c) => toggleEmployeeCompany(e.id, c)} onClose={() => setOpenCompanies(null)}
                 colors={colors} fontJP={fontJP} />
             )}
+            {e.retired && <RetireReassign name={(e.name || '').trim()} />}
             {openHours === e.id && (
               <WorkHoursEditor employee={e} settings={settings} onSave={(wh) => saveEmployeeHours(e.id, wh)} colors={colors} fontJP={fontJP} />
             )}

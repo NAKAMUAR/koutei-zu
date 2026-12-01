@@ -1952,6 +1952,13 @@ test('担当者ごとの予定表：plan から『予定_担当者名』タブ�
   const snap2 = { updatedAt: now + 1, plan: { from: '2026-11-06', days: 14, rows: [snap.plan.rows[0]] } };
   env.g.writeAssigneeTabs_(admin, snap2);
   assert.equal(admin.getSheetByName('予定_Linh').rows[3][0], '今日から2週間の予定はありません');
+  // 退職した人（plan.retired）のタブは作らない・今あるタブも書き直さない（2026-12-01）
+  const before = JSON.stringify(admin.getSheetByName('予定_Linh').rows);
+  const snap3 = { updatedAt: now + 2, plan: { from: '2026-11-06', days: 14, retired: ['Linh', 'Gone'], rows: [snap.plan.rows[0], { ...snap.plan.rows[1], a: 'Gone' }] } };
+  const r3 = env.g.writeAssigneeTabs_(admin, snap3);
+  assert.equal(r3.tabs, 1, 'Quynh だけ');
+  assert.equal(admin.getSheetByName('予定_Gone'), null, '退職した人のタブは作らない');
+  assert.equal(JSON.stringify(admin.getSheetByName('予定_Linh').rows), before, '退職した人の今あるタブは触らない');
 });
 
 test('連携スクリプトの読み取りの目安：読んだ件数を数え、今日の目安を超えたら自動の登録は待つ（手で登録した分は止めない）', () => {
