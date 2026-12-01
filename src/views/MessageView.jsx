@@ -6,6 +6,7 @@ import { buildDoneSlots, companySequence, groupByViewpoint, sortAssigneesByMaste
 import { Check, MessageSquare, TrendingUp } from 'lucide-react';
 import { AssigneeScheduleText } from './AssigneeScheduleText.jsx';
 import { buildAssigneeMessage } from '../lib/morningAssign.js';
+import { DeadlineAdjustPanel } from './DeadlineAdjustPanel.jsx';
 
 
 // 案件が無くても会社別連絡文に常に表示する会社
@@ -324,6 +325,9 @@ function MessageView() {
           ※ 「全社まとめ」は全会社の案件を1通にまとめて案件ごとに表示します（会社を選ぶとその会社だけ） ・ 「業務開始（朝）／業務終了（夕）」で挨拶文を切り替えます ・ 制作枚数は視点(依頼項目)を外観(EX)／内観(IN)で分類した件数です ・ 「■納品済み」は本日納品分（実終了日が本日の完了案件）を表示します
         </div>
       </div>
+
+      {/* 納期調整依頼（今の順番では納期に間に合わない案件。順番は変えない） */}
+      <DeadlineAdjustPanel />
 
       <div style={{ background: '#fff', border: `1px solid ${colors.border}`, borderRadius: 6, padding: 28 }}>
         <div style={{
