@@ -119,6 +119,8 @@ test('工程図の帳票一覧に入れる形（請求書は送付済み）', ()
 });
 
 // ---- 偽のシートで「読み込む」→「PDFで発行」 ----
+// 発行の番号は発行した月で決まるので、工程図にある番号も今月の物にする（月が変わってもテストが通るように）
+const THIS_YM = (() => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`; })();
 function fakeEnv(tabName, { packs = false } = {}) {
   const cells = {};
   const formulas = {};
@@ -160,7 +162,7 @@ function fakeEnv(tabName, { packs = false } = {}) {
           docTasks.forEach(d => { t[d.name.split('/').pop()] = { mapValue: { fields: d.fields } }; });
           body = JSON.stringify({ documents: [{ name: 'x/p00', fields: { t: { mapValue: { fields: t } } } }] });
         }
-        else if (url.includes(':runQuery')) body = JSON.stringify([{ document: { fields: { value: { stringValue: JSON.stringify({ no: 'I-202611-04' }) } } } }, { readTime: 'x' }]);
+        else if (url.includes(':runQuery')) body = JSON.stringify([{ document: { fields: { value: { stringValue: JSON.stringify({ no: `I-${THIS_YM}-04` }) } } } }, { readTime: 'x' }]);
         else if (url.includes('/export?')) return { getResponseCode: () => 200, getBlob: () => ({ setName(n) { this.name = n; return this; } }) };
         return { getResponseCode: () => 200, getContentText: () => body };
       },
@@ -184,19 +186,19 @@ test('偽のシート：工程図から読み込む → PDFで発行（NO・発�
   assert.equal(f.cells.C31, '');
   assert.ok(f.props.bl_import_409914250.includes('t1'));
   f.env.blIssuePdf();
-  assert.equal(f.cells.N5, 'I-202611-05', '工程図にある I-202611-04 の続き');
+  assert.equal(f.cells.N5, `I-${THIS_YM}-05`, '工程図にある今月の 04 の続き');
   assert.ok(f.cells.N7 instanceof Date, '発行日が入る');
   assert.equal(f.log.rows.length, 1);
   const row = f.log.rows[0];
   assert.equal(row[1], '請求書');
-  assert.equal(row[2], 'I-202611-05');
+  assert.equal(row[2], `I-${THIS_YM}-05`);
   assert.equal(row[6], 33000, '税込の合計');
-  assert.ok(row[7].includes('請求書_I-202611-05_リノべる株式会社_ロイヤルパークス有明（REN.94）.pdf'));
+  assert.ok(row[7].includes(`請求書_I-${THIS_YM}-05_リノべる株式会社_ロイヤルパークス有明（REN.94）.pdf`));
   assert.equal(row[9], 'REN.94');
   const bill = f.fetches.find(x => x.url.includes('/data/bill_') && x.method === 'patch');
   assert.ok(bill, '工程図の帳票一覧に登録');
   const doc = JSON.parse(JSON.parse(bill.body).fields.value.stringValue);
-  assert.equal(doc.no, 'I-202611-05');
+  assert.equal(doc.no, `I-${THIS_YM}-05`);
   assert.equal(doc.items[0].name, '外観視点① 初稿');
   const mark = f.fetches.filter(x => x.url.includes('/tasks/t1?updateMask.fieldPaths=invoiceCheckedAt'));
   assert.equal(mark.length, 1, '読み込んだ作業を請求済みに');
